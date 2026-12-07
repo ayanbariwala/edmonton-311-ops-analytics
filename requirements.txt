@@ -1,0 +1,7 @@
+# Runtime dependencies (installed in Azure during deployment)
+azure-functions>=1.21
+azure-identity>=1.19
+azure-storage-blob>=12.24
+pyodbc>=5.2
+requests>=2.32
+tzdata>=2024.1
