@@ -20,10 +20,16 @@ FROM dw.fact_request CROSS APPLY STRING_SPLIT(dq_flags, ',')
 WHERE dq_flags IS NOT NULL
 GROUP BY TRIM(value) ORDER BY requests DESC;
 
--- 5. Unknown-member share (high values mean a join key is broken)
-SELECT CAST(100.0 * AVG(CASE WHEN ward_key = 0 THEN 1.0 ELSE 0 END) AS DECIMAL(5,2))          AS pct_unknown_ward,
-       CAST(100.0 * AVG(CASE WHEN neighbourhood_key = 0 THEN 1.0 ELSE 0 END) AS DECIMAL(5,2)) AS pct_unknown_neighbourhood
-FROM dw.fact_request;
+-- 5. Unknown-ward share by referral type. Full Service (answered on the phone) is mostly
+--    Unknown: no location is recorded. Referral should be low; if it's high, a join is broken.
+SELECT ch.referral_type,
+       COUNT(*) AS requests,
+       CAST(100.0 * AVG(CASE WHEN f.ward_key = 0 THEN 1.0 ELSE 0 END) AS DECIMAL(5,2))          AS pct_unknown_ward,
+       CAST(100.0 * AVG(CASE WHEN f.neighbourhood_key = 0 THEN 1.0 ELSE 0 END) AS DECIMAL(5,2)) AS pct_unknown_neighbourhood
+FROM dw.fact_request f
+JOIN dw.dim_channel ch ON ch.channel_key = f.channel_key
+GROUP BY ch.referral_type
+ORDER BY requests DESC;
 
 -- 6. Status values and how they were classified (check 'is_closed' looks right!)
 SELECT request_status, is_closed, COUNT(*) AS status_details

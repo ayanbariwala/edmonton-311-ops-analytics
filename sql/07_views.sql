@@ -1,15 +1,24 @@
 -- Reporting views: each one answers a business question directly in SQL.
 -- Power BI imports the dw tables (star schema); these views are for quick answers,
 -- the recommendations memo, and as model inputs.
+--
+-- Why "Referral" filters: about 60% of 311 contacts are "Full Service" - questions the
+-- call centre answers on the spot (schedules, tax questions). They have no location and
+-- no crew involved. Ward and crew questions are about Referral requests: work sent to a
+-- City department.
 
-/* Q1. Which wards have the slowest resolution times? (requests created in the last 90 days) */
+/* Q1. Which wards have the slowest resolution times?
+   Referral requests (work sent to crews) created in the last 90 days, with a known ward. */
 CREATE OR ALTER VIEW rpt.v_ward_scorecard_90d
 AS
 WITH recent AS (
     SELECT w.ward_name, f.is_closed, f.days_to_close, f.sla_breached
     FROM dw.fact_request f
-    JOIN dw.dim_ward w ON w.ward_key = f.ward_key
+    JOIN dw.dim_ward w     ON w.ward_key = f.ward_key
+    JOIN dw.dim_channel ch ON ch.channel_key = f.channel_key
     WHERE f.created_at >= DATEADD(DAY, -90, CAST(SYSDATETIME() AS DATE))
+      AND ch.referral_type = N'Referral'
+      AND f.ward_key <> 0
 ),
 medians AS (
     SELECT DISTINCT ward_name,
@@ -37,15 +46,18 @@ CREATE OR ALTER VIEW rpt.v_monthly_demand
 AS
 SELECT d.[year], d.[month], d.year_month, d.season,
        s.service_area, s.service_category,
+       ch.referral_type,
        COUNT(*) AS requests
 FROM dw.fact_request f
-JOIN dw.dim_date d    ON d.date_key = f.created_date_key
-JOIN dw.dim_service s ON s.service_key = f.service_key
-GROUP BY d.[year], d.[month], d.year_month, d.season, s.service_area, s.service_category;
+JOIN dw.dim_date d     ON d.date_key = f.created_date_key
+JOIN dw.dim_service s  ON s.service_key = f.service_key
+JOIN dw.dim_channel ch ON ch.channel_key = f.channel_key
+GROUP BY d.[year], d.[month], d.year_month, d.season, s.service_area, s.service_category, ch.referral_type;
 GO
 
-/* Q3 input. Weekly volume by category and ward: the forecasting model's training data.
-   (Weeks with zero requests are absent here; the Python step fills them with 0.) */
+/* Q3 input. Weekly crew workload (Referral requests) by category and ward: the
+   forecasting model's training data. Weeks with zero requests are absent here;
+   the Python step fills them with 0. */
 CREATE OR ALTER VIEW rpt.v_weekly_demand
 AS
 SELECT d.week_start,
@@ -53,9 +65,11 @@ SELECT d.week_start,
        w.ward_name,
        COUNT(*) AS requests
 FROM dw.fact_request f
-JOIN dw.dim_date d    ON d.date_key = f.created_date_key
-JOIN dw.dim_service s ON s.service_key = f.service_key
-JOIN dw.dim_ward w    ON w.ward_key = f.ward_key
+JOIN dw.dim_date d     ON d.date_key = f.created_date_key
+JOIN dw.dim_service s  ON s.service_key = f.service_key
+JOIN dw.dim_ward w     ON w.ward_key = f.ward_key
+JOIN dw.dim_channel ch ON ch.channel_key = f.channel_key
+WHERE ch.referral_type = N'Referral'
 GROUP BY d.week_start, s.service_area, s.service_category, w.ward_name;
 GO
 

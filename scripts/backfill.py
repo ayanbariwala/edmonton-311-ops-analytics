@@ -36,8 +36,10 @@ def parse_month(value: str) -> date:
 def main() -> None:
     today = date.today()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    # The live dataset keeps the current year plus the two before it.
-    parser.add_argument("--start", type=parse_month, default=date(today.year - 2, 1, 1))
+    # The live dataset keeps the current year plus the three before it
+    # (profiled 2026-12-07: first request 2023-01-01). Asking for months that
+    # aren't there is harmless: they just return 0 rows.
+    parser.add_argument("--start", type=parse_month, default=date(today.year - 3, 1, 1))
     parser.add_argument("--end", type=parse_month, default=today)
     args = parser.parse_args()
 
