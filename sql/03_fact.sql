@@ -32,3 +32,6 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_fact_load' AND object_id = OBJECT_ID('dw.fact_request'))
     CREATE INDEX ix_fact_load ON dw.fact_request (last_load_id);
 GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_fact_closed' AND object_id = OBJECT_ID('dw.fact_request'))
+    CREATE INDEX ix_fact_closed ON dw.fact_request (closed_at) INCLUDE (created_at, service_key, ward_key);
+GO

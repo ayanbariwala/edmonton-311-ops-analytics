@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import struct
+import time
 import uuid
 
 from .config import FIELDS, Settings
@@ -24,12 +25,17 @@ def to_rows(load_id: uuid.UUID, records: list[dict]) -> list[tuple]:
     return [(str(load_id), *(r.get(f) for f in FIELDS)) for r in records]
 
 
-def connect(settings: Settings):
-    """Open a pyodbc connection.
+# Errors that mean "the database is waking up / briefly unavailable, try again":
+# 08001 = can't reach server (login timeout while a paused serverless DB resumes),
+# 40613 = database not currently available, 40501 = service busy, 49918/49919/49920 = busy.
+TRANSIENT_MARKERS = ("08001", "40613", "40501", "49918", "49919", "49920", "Login timeout")
 
-    Uses a password-less Entra ID token by default (managed identity in Azure,
-    `az login` on your laptop). Falls back to SQL_CONNECTION_STRING if provided.
-    """
+
+def _is_transient(exc: Exception) -> bool:
+    return any(marker in str(exc) for marker in TRANSIENT_MARKERS)
+
+
+def _connect_once(settings: Settings):
     import pyodbc
 
     if settings.sql_connection_string:
@@ -46,6 +52,25 @@ def connect(settings: Settings):
         "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=60;"
     )
     return pyodbc.connect(conn_str, attrs_before={SQL_COPT_SS_ACCESS_TOKEN: token_struct}, autocommit=False)
+
+
+def connect(settings: Settings, attempts: int = 5, wait_s: int = 30):
+    """Open a pyodbc connection, retrying while a paused serverless database wakes up.
+
+    Uses a password-less Entra ID token by default (managed identity in Azure,
+    `az login` on your laptop). Falls back to SQL_CONNECTION_STRING if provided.
+    The free Azure SQL database auto-pauses when idle; the first connection after
+    that times out while it resumes (about a minute), so transient errors are retried.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            return _connect_once(settings)
+        except Exception as exc:
+            if attempt == attempts or not _is_transient(exc):
+                raise
+            log.warning("SQL connection attempt %d/%d failed (database waking up?); retrying in %ds",
+                        attempt, attempts, wait_s)
+            time.sleep(wait_s)
 
 
 class SqlLoader:

@@ -102,7 +102,11 @@ GO
 Stamp each request with its target and breach status.
   closed: breached = took longer than the target
   open:   breached = already older than the target (as of now, Edmonton time)
-With @load_id: only that load's rows plus all open rows (open rows age every day).
+
+With @load_id (the daily load): only that load's rows plus all open rows.
+Without it (after refreshing targets): every row, ONE MONTH AT A TIME. A single
+3.6-million-row UPDATE is slow, holds locks for minutes and can hit tool timeouts;
+month-sized batches keep each transaction small and let progress survive interruptions.
 */
 CREATE OR ALTER PROCEDURE dw.usp_apply_sla
     @load_id UNIQUEIDENTIFIER = NULL
@@ -113,16 +117,42 @@ BEGIN
     DECLARE @now DATETIME2(0) =
         CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Mountain Standard Time' AS DATETIME2(0));
 
-    UPDATE f
-    SET sla_target_days = t.target_days,
-        sla_breached = CASE
-            WHEN t.target_days IS NULL THEN NULL
-            WHEN f.is_closed = 1 AND f.hours_to_close IS NULL THEN NULL
-            WHEN f.is_closed = 1 THEN IIF(f.hours_to_close > t.target_days * 24, 1, 0)
-            ELSE IIF(DATEDIFF(MINUTE, f.created_at, @now) > t.target_days * 1440, 1, 0)
-        END
-    FROM dw.fact_request f
-    LEFT JOIN dw.sla_target t ON t.service_key = f.service_key
-    WHERE @load_id IS NULL OR f.last_load_id = @load_id OR f.is_closed = 0;
+    IF @load_id IS NOT NULL
+    BEGIN
+        UPDATE f
+        SET sla_target_days = t.target_days,
+            sla_breached = CASE
+                WHEN t.target_days IS NULL THEN NULL
+                WHEN f.is_closed = 1 AND f.hours_to_close IS NULL THEN NULL
+                WHEN f.is_closed = 1 THEN IIF(f.hours_to_close > t.target_days * 24, 1, 0)
+                ELSE IIF(DATEDIFF(MINUTE, f.created_at, @now) > t.target_days * 1440, 1, 0)
+            END
+        FROM dw.fact_request f
+        LEFT JOIN dw.sla_target t ON t.service_key = f.service_key
+        WHERE f.last_load_id = @load_id OR f.is_closed = 0;
+        RETURN;
+    END
+
+    DECLARE @month INT, @last_month INT;   -- yyyymm
+    SELECT @month = MIN(created_date_key) / 100, @last_month = MAX(created_date_key) / 100
+    FROM dw.fact_request;
+
+    WHILE @month <= @last_month
+    BEGIN
+        UPDATE f
+        SET sla_target_days = t.target_days,
+            sla_breached = CASE
+                WHEN t.target_days IS NULL THEN NULL
+                WHEN f.is_closed = 1 AND f.hours_to_close IS NULL THEN NULL
+                WHEN f.is_closed = 1 THEN IIF(f.hours_to_close > t.target_days * 24, 1, 0)
+                ELSE IIF(DATEDIFF(MINUTE, f.created_at, @now) > t.target_days * 1440, 1, 0)
+            END
+        FROM dw.fact_request f
+        LEFT JOIN dw.sla_target t ON t.service_key = f.service_key
+        WHERE f.created_date_key BETWEEN @month * 100 AND @month * 100 + 99;
+
+        -- next month: 202312 -> 202401
+        SET @month = CASE WHEN @month % 100 = 12 THEN @month + 89 ELSE @month + 1 END;
+    END
 END
 GO

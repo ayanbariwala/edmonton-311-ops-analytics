@@ -30,7 +30,7 @@ BEGIN
 
     DECLARE @today DATE =
         CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'Mountain Standard Time' AS DATE);
-    DECLARE @first DATE;
+    DECLARE @first DATE, @week_key INT, @snapshot_at DATETIME2(0);
 
     IF @full = 1
         SELECT @first = MIN(CAST(created_at AS DATE)) FROM dw.fact_request;
@@ -38,32 +38,48 @@ BEGIN
         SET @first = DATEADD(WEEK, -@recent_weeks, @today);
 
     -- Snapshot moment = midnight at the end of each Sunday.
-    SELECT date_key, DATEADD(DAY, 1, CAST(full_date AS DATETIME2(0))) AS snapshot_at
-    INTO #weeks
-    FROM dw.dim_date
-    WHERE day_of_week = 7 AND full_date BETWEEN @first AND @today;
+    DECLARE weeks CURSOR LOCAL FAST_FORWARD FOR
+        SELECT date_key, DATEADD(DAY, 1, CAST(full_date AS DATETIME2(0)))
+        FROM dw.dim_date
+        WHERE day_of_week = 7 AND full_date BETWEEN @first AND @today
+        ORDER BY date_key;
 
-    BEGIN TRANSACTION;
+    OPEN weeks;
+    FETCH NEXT FROM weeks INTO @week_key, @snapshot_at;
 
-    DELETE b
-    FROM dw.fact_backlog_weekly b
-    JOIN #weeks w ON w.date_key = b.week_end_date_key;
+    -- One small transaction per week. "Open at the snapshot" = created before it and
+    -- either closed after it (index ix_fact_closed) or still open (index ix_fact_open).
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        BEGIN TRANSACTION;
 
-    INSERT dw.fact_backlog_weekly (week_end_date_key, service_key, ward_key, open_requests, open_past_target)
-    SELECT w.date_key,
-           f.service_key,
-           f.ward_key,
-           COUNT(*),
-           SUM(CASE WHEN t.target_days IS NOT NULL
-                     AND DATEDIFF(MINUTE, f.created_at, w.snapshot_at) > t.target_days * 1440
-                    THEN 1 ELSE 0 END)
-    FROM #weeks w
-    JOIN dw.fact_request f
-      ON f.created_at < w.snapshot_at
-     AND (f.closed_at >= w.snapshot_at OR f.is_closed = 0)
-    LEFT JOIN dw.sla_target t ON t.service_key = f.service_key
-    GROUP BY w.date_key, f.service_key, f.ward_key;
+        DELETE FROM dw.fact_backlog_weekly WHERE week_end_date_key = @week_key;
 
-    COMMIT TRANSACTION;
+        INSERT dw.fact_backlog_weekly (week_end_date_key, service_key, ward_key, open_requests, open_past_target)
+        SELECT @week_key,
+               x.service_key,
+               x.ward_key,
+               COUNT(*),
+               SUM(CASE WHEN t.target_days IS NOT NULL
+                         AND DATEDIFF(MINUTE, x.created_at, @snapshot_at) > t.target_days * 1440
+                        THEN 1 ELSE 0 END)
+        FROM (
+            SELECT service_key, ward_key, created_at
+            FROM dw.fact_request
+            WHERE closed_at >= @snapshot_at AND created_at < @snapshot_at
+            UNION ALL
+            SELECT service_key, ward_key, created_at
+            FROM dw.fact_request
+            WHERE is_closed = 0 AND created_at < @snapshot_at
+        ) AS x
+        LEFT JOIN dw.sla_target t ON t.service_key = x.service_key
+        GROUP BY x.service_key, x.ward_key;
+
+        COMMIT TRANSACTION;
+        FETCH NEXT FROM weeks INTO @week_key, @snapshot_at;
+    END
+
+    CLOSE weeks;
+    DEALLOCATE weeks;
 END
 GO

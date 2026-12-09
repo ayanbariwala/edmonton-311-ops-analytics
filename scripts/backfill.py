@@ -44,6 +44,9 @@ def main() -> None:
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # The Azure SDKs log every HTTP request at INFO; keep only their warnings.
+    for noisy in ("azure", "urllib3"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     for start, end in month_starts(args.start, args.end):
         summary = run_window(datetime.combine(start, datetime.min.time()), datetime.combine(end, datetime.min.time()))
         print(f"{start:%Y-%m}: {summary}")

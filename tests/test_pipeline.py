@@ -173,3 +173,33 @@ def test_month_starts_crosses_year_boundary():
 def test_sql_batches_split_on_go_lines_only():
     sql = "SELECT 1;\nGO\nSELECT 'GOOD' AS go_col;\n  go  \n"
     assert batches(sql) == ["SELECT 1;", "SELECT 'GOOD' AS go_col;"]
+
+
+# ---------------------------------------------------------------- connection retries
+def test_connect_retries_transient_errors(monkeypatch, settings):
+    calls = {"n": 0}
+
+    def flaky(_settings):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise RuntimeError("('08001', 'TCP Provider: Timeout error [258]')")
+        return "connection"
+
+    monkeypatch.setattr(load, "_connect_once", flaky)
+    monkeypatch.setattr(load.time, "sleep", lambda s: None)
+    assert load.connect(settings) == "connection"
+    assert calls["n"] == 3
+
+
+def test_connect_does_not_retry_real_errors(monkeypatch, settings):
+    calls = {"n": 0}
+
+    def broken(_settings):
+        calls["n"] += 1
+        raise RuntimeError("Login failed for user '<token-identified principal>'")
+
+    monkeypatch.setattr(load, "_connect_once", broken)
+    monkeypatch.setattr(load.time, "sleep", lambda s: None)
+    with pytest.raises(RuntimeError):
+        load.connect(settings)
+    assert calls["n"] == 1
