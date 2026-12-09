@@ -103,12 +103,24 @@ Read `docs/data_profile.md` before going further. Check the `request_status` val
 treats `Open` and `In Progress` as open and everything else as closed. If the data uses other
 words, edit that rule in `sql/04_load_proc.sql`.
 
-**2. Azure SQL Database (portal, free offer)**
-Go to [aka.ms/azuresqlhub](https://aka.ms/azuresqlhub) → *Try Azure SQL Database for free*.
-- Server: new, region **Canada East** (the free offer isn't available in Canada Central), authentication **"Use both SQL and Microsoft Entra
-  authentication"**, set **yourself** as Microsoft Entra admin.
-- Database name `yeg311`; free-limit behaviour **Auto-pause** (it can then never bill you).
-- Networking: public endpoint, **Allow Azure services** = Yes, **Add current client IP** = Yes.
+**2. Azure SQL Database (free offer, from the terminal)**
+
+Azure for Students allows only a few regions; this project uses **Sweden Central** (in Dec 2026
+Canada Central didn't offer the free database and North Central US refused new SQL servers).
+The server accepts only Microsoft Entra sign-ins, so there's no database password.
+
+```powershell
+az login
+$RG = "rg-yeg311"; $SERVER = "sql-yeg311-<you>-se"; $LOC = "swedencentral"
+$myId = az ad signed-in-user show --query id -o tsv
+$myName = az ad signed-in-user show --query userPrincipalName -o tsv
+az group create -n $RG -l $LOC -o none
+az sql server create -g $RG -n $SERVER -l $LOC --enable-ad-only-auth --external-admin-principal-type User --external-admin-name $myName --external-admin-sid $myId
+az sql server firewall-rule create -g $RG -s $SERVER -n AllowAzureServices --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0
+$myIp = Invoke-RestMethod https://api.ipify.org
+az sql server firewall-rule create -g $RG -s $SERVER -n MyLaptop --start-ip-address $myIp --end-ip-address $myIp
+az sql db create -g $RG -s $SERVER -n yeg311 --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 2 --use-free-limit --free-limit-exhaustion-behavior AutoPause
+```
 
 **3. Everything else**
 

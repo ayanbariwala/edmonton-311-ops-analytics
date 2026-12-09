@@ -11,7 +11,7 @@ export MSYS_NO_PATHCONV=1   # Git Bash on Windows: stop it rewriting /subscripti
 
 : "${SQL_SERVER:?Set SQL_SERVER, e.g. sql-yeg311-ayan.database.windows.net}"
 : "${SQL_DATABASE:=yeg311}"
-: "${LOCATION:=canadaeast}"
+: "${LOCATION:=swedencentral}"
 : "${PYTHON_VERSION:=3.11}"
 
 NAMES_FILE="$(dirname "$0")/.names.env"
@@ -28,7 +28,10 @@ fi
 echo "Resource group: $RG | storage: $STORAGE | function app: $FUNC_APP | region: $LOCATION"
 
 echo "==> Resource group"
-az group create --name "$RG" --location "$LOCATION" --output none
+# Reuse the group if it exists (az group create fails if it exists in another region).
+if [[ "$(az group exists --name "$RG")" == "false" ]]; then
+  az group create --name "$RG" --location "$LOCATION" --output none
+fi
 
 echo "==> Storage account (raw landing zone + Functions runtime storage)"
 az storage account create --name "$STORAGE" --resource-group "$RG" --location "$LOCATION" \

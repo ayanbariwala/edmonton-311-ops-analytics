@@ -9,7 +9,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$SqlServer,
     [string]$SqlDatabase = "yeg311",
-    [string]$Location = "canadaeast",
+    [string]$Location = "swedencentral",
     [string]$PythonVersion = "3.11"
 )
 # Not "Stop": Windows PowerShell 5.1 treats any stderr text from az as a fatal error.
@@ -38,7 +38,11 @@ $RG = $names.RG; $STORAGE = $names.STORAGE; $FUNC_APP = $names.FUNC_APP
 Write-Host "Resource group: $RG | storage: $STORAGE | function app: $FUNC_APP | region: $Location"
 
 Write-Host "==> Resource group"
-Invoke-Az group create --name $RG --location $Location --output none
+# Reuse the group if it exists: a group's own region doesn't limit where its resources go,
+# and "az group create" fails if the group already exists in a different region.
+if ((az group exists --name $RG) -eq "false") {
+    Invoke-Az group create --name $RG --location $Location --output none
+}
 
 Write-Host "==> Storage account (raw landing zone + Functions runtime storage)"
 Invoke-Az storage account create --name $STORAGE --resource-group $RG --location $Location `
