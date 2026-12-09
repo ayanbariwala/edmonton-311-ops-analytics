@@ -11,7 +11,7 @@ export MSYS_NO_PATHCONV=1   # Git Bash on Windows: stop it rewriting /subscripti
 
 : "${SQL_SERVER:?Set SQL_SERVER, e.g. sql-yeg311-ayan.database.windows.net}"
 : "${SQL_DATABASE:=yeg311}"
-: "${LOCATION:=canadacentral}"
+: "${LOCATION:=canadaeast}"
 : "${PYTHON_VERSION:=3.11}"
 
 NAMES_FILE="$(dirname "$0")/.names.env"

@@ -9,7 +9,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$SqlServer,
     [string]$SqlDatabase = "yeg311",
-    [string]$Location = "canadacentral",
+    [string]$Location = "canadaeast",
     [string]$PythonVersion = "3.11"
 )
 # Not "Stop": Windows PowerShell 5.1 treats any stderr text from az as a fatal error.

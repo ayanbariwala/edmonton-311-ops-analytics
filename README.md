@@ -105,7 +105,7 @@ words, edit that rule in `sql/04_load_proc.sql`.
 
 **2. Azure SQL Database (portal, free offer)**
 Go to [aka.ms/azuresqlhub](https://aka.ms/azuresqlhub) → *Try Azure SQL Database for free*.
-- Server: new, region **Canada Central**, authentication **"Use both SQL and Microsoft Entra
+- Server: new, region **Canada East** (the free offer isn't available in Canada Central), authentication **"Use both SQL and Microsoft Entra
   authentication"**, set **yourself** as Microsoft Entra admin.
 - Database name `yeg311`; free-limit behaviour **Auto-pause** (it can then never bill you).
 - Networking: public endpoint, **Allow Azure services** = Yes, **Add current client IP** = Yes.
