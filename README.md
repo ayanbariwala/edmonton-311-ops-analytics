@@ -8,8 +8,29 @@ operations manager actually asks:
 2. **How does demand change with the seasons?**
 3. **Where should crews go next month?**
 
-> Status: **Phase 1 (pipeline + warehouse) built.** Power BI, forecasting and the SLA-breach
-> model are next, see [Roadmap](#roadmap).
+> Status: **Phase 1 live on Azure** (daily ingest since Dec 2026). Power BI, forecasting and the
+> SLA-breach model are next, see [Roadmap](#roadmap).
+
+## Results (Phase 1)
+
+- **3.6 million requests** loaded (January 2023 to today), refreshed automatically every night at 3 AM Edmonton time
+- **0 rejected rows**; text inconsistencies in the source (e.g. doubled spaces in service names) cleaned on load
+- **2,627 service types** with derived SLA targets, from 1 day to 333 days, which is why a single city-wide target would be meaningless
+- **57% of 311 contacts are answered on the phone** ("Full Service") and never reach a crew, so ward analysis uses only the 1.5M requests referred to City crews
+- Runs on Azure's free tier: **2.2 GB of the 32 GB** free database, about 10% of the monthly free compute for the full 3.6M-row backfill
+
+### First finding: the "slowest ward" isn't slower
+
+Métis's median crew request takes **2.5× longer to close** than Sspomitapi's (2.1 vs 0.8 days, last 90 days),
+yet both wards meet their service targets at the same rate (**~86%**). The gap comes mostly from the work mix:
+traffic signal and street light repairs are **10.5% of Métis's crew work vs 1.6% in Sspomitapi**, while a third of
+Sspomitapi's requests are parking complaints that usually close fast. The one category where Métis is genuinely
+slower is also those repairs (13.4 vs 9.4 days average): the first place an operations manager should look.
+
+| | |
+|---|---|
+| ![Azure resources](docs/img/resource-group.png) | ![Daily load log](docs/img/load-log.png) |
+| ![Ward scorecard](docs/img/ward-scorecard.png) | ![Free-tier database](docs/img/database-overview.png) |
 
 ## Architecture
 
@@ -95,7 +116,7 @@ $10 with an email alert at 50%. Do this before creating anything.
 python -m venv .venv
 source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-pytest -q                                              # 14 tests, no Azure needed
+pytest -q                                              # 16 tests, no Azure needed
 python scripts/profile_api.py                          # writes docs/data_profile.md
 ```
 
@@ -180,7 +201,7 @@ updated and rejected.
 
 ## Roadmap
 
-- [x] **Phase 1:** daily Azure pipeline, raw zone, star schema, SLA targets, backlog snapshots, DQ checks
+- [x] **Phase 1:** daily Azure pipeline, raw zone, star schema, SLA targets, backlog snapshots, DQ checks (live Dec 2026)
 - [ ] **Phase 2:** Power BI report: Overview · Wards & neighbourhoods · Service performance (SLA %, median days, backlog) · Seasonality, with DAX measures (SLA %, median days to close, MoM change, backlog)
 - [ ] **Phase 3:** weekly demand forecast per category vs seasonal-naive baseline (MAPE); LightGBM SLA-breach model with SHAP; scores written back to SQL for Power BI
 - [ ] **Phase 4:** one-page recommendations memo for an operations manager
