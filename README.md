@@ -21,7 +21,7 @@ operations manager actually asks:
 
 ### First finding: the "slowest ward" isn't slower
 
-Métis's median crew request takes **2.5× longer to close** than Sspomitapi's (2.1 vs 0.8 days, last 90 days),
+Métis's median crew request takes **2.5× longer to close** than Sspomitapi's (2.0 vs 0.8 days over the last 90 days, as of December 2026),
 yet both wards meet their service targets at the same rate (**~86%**). The gap comes mostly from the work mix:
 traffic signal and street light repairs are **10.5% of Métis's crew work vs 1.6% in Sspomitapi**, while a third of
 Sspomitapi's requests are parking complaints that usually close fast. The one category where Métis is genuinely
