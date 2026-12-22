@@ -29,8 +29,10 @@ slower is also those repairs (13.4 vs 9.4 days average): the first place an oper
 
 | | |
 |---|---|
-| ![Azure resources](docs/img/resource-group.png) | ![Daily load log](docs/img/load-log.png) |
-| ![Ward scorecard](docs/img/ward-scorecard.png) | ![Free-tier database](docs/img/database-overview.png) |
+|![Azure resources](docs/img/resource-group.png) | 
+|![Daily load log](docs/img/load-log.png) |
+|![Ward scorecard](docs/img/ward-scorecard.png) | 
+|![Free-tier database](docs/img/database-overview.png) |
 
 ## Architecture
 
